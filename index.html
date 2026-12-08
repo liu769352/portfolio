@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>刘强 · 项目作品集</title>
+<style>
+  :root{
+    --bg:#f4f4f5;
+    --panel:#ffffff;
+    --line:#e4e4e7;
+    --text:#18181b;
+    --muted:#71717a;
+    --accent:#2563eb;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:var(--bg);
+    color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  header{
+    position:sticky;top:0;z-index:10;
+    display:flex;align-items:center;gap:12px;flex-wrap:wrap;
+    padding:10px 16px;
+    background:rgba(255,255,255,.9);
+    backdrop-filter:saturate(180%) blur(12px);
+    border-bottom:1px solid var(--line);
+  }
+  .title{font-size:15px;font-weight:600;letter-spacing:.2px;}
+  .meta{font-size:12px;color:var(--muted);}
+  .spacer{flex:1 1 auto;}
+  .controls{display:flex;align-items:center;gap:8px;}
+  button,a.btn{
+    appearance:none;border:1px solid var(--line);background:var(--panel);
+    color:var(--text);font-size:13px;line-height:1;
+    padding:8px 12px;border-radius:8px;cursor:pointer;
+    text-decoration:none;display:inline-flex;align-items:center;gap:6px;
+    transition:background .15s,border-color .15s,color .15s;
+  }
+  button:hover,a.btn:hover{background:#fafafa;border-color:#d4d4d8;}
+  a.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff;}
+  a.btn.primary:hover{background:#1d4ed8;border-color:#1d4ed8;color:#fff;}
+  button:disabled{opacity:.4;cursor:not-allowed;}
+  #zoomLabel{font-size:12px;color:var(--muted);min-width:44px;text-align:center;}
+  main{padding:20px 16px 60px;display:flex;flex-direction:column;align-items:center;gap:18px;}
+  .page{
+    width:100%;max-width:900px;
+    background:#fff;border-radius:6px;
+    box-shadow:0 1px 2px rgba(0,0,0,.06),0 8px 24px rgba(0,0,0,.08);
+    overflow:hidden;
+    position:relative;
+  }
+  .page canvas{display:block;width:100%;height:auto;}
+  .page .num{
+    position:absolute;right:8px;bottom:6px;
+    font-size:11px;color:var(--muted);
+    background:rgba(255,255,255,.8);border-radius:4px;padding:1px 6px;
+  }
+  #status{padding:60px 20px;text-align:center;color:var(--muted);font-size:14px;line-height:1.8;}
+  #status a{color:var(--accent);}
+  .bar{width:180px;height:3px;border-radius:2px;background:#e4e4e7;margin:14px auto 0;overflow:hidden;}
+  .bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .2s;}
+  @media (max-width:600px){
+    header{padding:8px 12px;}
+    .title{font-size:14px;}
+    .meta{display:none;}
+    a.btn.primary{padding:7px 10px;font-size:12px;}
+    button{padding:7px 10px;font-size:12px;}
+    main{padding:12px 10px 40px;gap:12px;}
+  }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <div class="title">刘强 · 项目作品集</div>
+    <div class="meta" id="meta">加载中…</div>
+  </div>
+  <div class="spacer"></div>
+  <div class="controls">
+    <button id="zoomOut" aria-label="缩小">−</button>
+    <span id="zoomLabel">100%</span>
+    <button id="zoomIn" aria-label="放大">＋</button>
+    <a class="btn primary" href="./liuqiang项目作品集.pdf" download>下载 PDF</a>
+  </div>
+</header>
+
+<main>
+  <div id="status">
+    正在加载作品集…
+    <div class="bar"><i id="progress"></i></div>
+  </div>
+  <div id="viewer" style="display:contents"></div>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script>
+(function(){
+  var PDF_URL = './liuqiang项目作品集.pdf';
+  var viewer  = document.getElementById('viewer');
+  var statusEl= document.getElementById('status');
+  var metaEl  = document.getElementById('meta');
+  var progressEl = document.getElementById('progress');
+  var zoomLabel  = document.getElementById('zoomLabel');
+  var zoomIn = document.getElementById('zoomIn');
+  var zoomOut= document.getElementById('zoomOut');
+
+  var pdfDoc = null;
+  var fitWidth = 1;     // 适配屏幕宽度所需的 scale 基数
+  var zoom = 1;         // 用户缩放倍率
+  var renderToken = 0;
+
+  function fail(msg){
+    statusEl.style.display = 'block';
+    statusEl.innerHTML = msg;
+    metaEl.textContent = '预览加载失败';
+  }
+
+  if (!window.pdfjsLib) {
+    fail('预览组件加载失败（可能无网络访问 CDN）。<br><a href="' + PDF_URL + '" download>点此下载 PDF 查看</a>');
+    return;
+  }
+
+  pdfjsLib.GlobalWorkerOptions.workerSrc =
+    'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+  function containerWidth(){
+    return Math.min(viewer.clientWidth || window.innerWidth - 32, 900);
+  }
+
+  function renderAll(){
+    var token = ++renderToken;
+    viewer.innerHTML = '';
+    statusEl.style.display = 'block';
+    statusEl.innerHTML = '正在渲染第 1 / ' + pdfDoc.numPages + ' 页…';
+
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    var seq = Promise.resolve();
+
+    for (var i = 1; i <= pdfDoc.numPages; i++) {
+      (function(pageNum){
+        seq = seq.then(function(){
+          if (token !== renderToken) return;
+          return pdfDoc.getPage(pageNum).then(function(page){
+            if (token !== renderToken) return;
+            var base = fitWidth * zoom;
+            var viewport = page.getViewport({ scale: base });
+
+            var wrap = document.createElement('div');
+            wrap.className = 'page';
+
+            var canvas = document.createElement('canvas');
+            canvas.width  = Math.floor(viewport.width * dpr);
+            canvas.height = Math.floor(viewport.height * dpr);
+            canvas.style.width  = Math.floor(viewport.width) + 'px';
+            canvas.style.height = Math.floor(viewport.height) + 'px';
+
+            var badge = document.createElement('span');
+            badge.className = 'num';
+            badge.textContent = pageNum + ' / ' + pdfDoc.numPages;
+
+            wrap.appendChild(canvas);
+            wrap.appendChild(badge);
+            viewer.appendChild(wrap);
+
+            var ctx = canvas.getContext('2d');
+            return page.render({
+              canvasContext: ctx,
+              viewport: viewport,
+              transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : null
+            }).promise.then(function(){
+              if (token !== renderToken) return;
+              progressEl.style.width = Math.round(pageNum / pdfDoc.numPages * 100) + '%';
+              if (pageNum < pdfDoc.numPages) {
+                statusEl.innerHTML = '正在渲染第 ' + (pageNum + 1) + ' / ' + pdfDoc.numPages + ' 页…';
+              } else {
+                statusEl.style.display = 'none';
+              }
+            });
+          });
+        });
+      })(i);
+    }
+  }
+
+  function setZoom(next){
+    var clamped = Math.max(0.5, Math.min(2.5, next));
+    if (Math.abs(clamped - zoom) < 0.001) return;
+    zoom = clamped;
+    zoomLabel.textContent = Math.round(zoom * 100) + '%';
+    zoomOut.disabled = zoom <= 0.5;
+    zoomIn.disabled  = zoom >= 2.5;
+    if (pdfDoc) renderAll();
+  }
+
+  zoomIn.addEventListener('click', function(){ setZoom(zoom + 0.25); });
+  zoomOut.addEventListener('click', function(){ setZoom(zoom - 0.25); });
+
+  pdfjsLib.getDocument({ url: PDF_URL, cMapUrl: 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/cmaps/', cMapPacked: true })
+    .promise.then(function(doc){
+      pdfDoc = doc;
+      metaEl.textContent = doc.numPages + ' 页';
+      return doc.getPage(1);
+    })
+    .then(function(page){
+      var vp = page.getViewport({ scale: 1 });
+      fitWidth = containerWidth() / vp.width;
+      renderAll();
+    })
+    .catch(function(err){
+      console.error(err);
+      fail('PDF 预览加载失败：' + (err && err.message ? err.message : '未知错误') +
+           '<br><a href="' + PDF_URL + '" download>点此直接下载 PDF</a>');
+    });
+
+  var resizeTimer = null;
+  window.addEventListener('resize', function(){
+    if (!pdfDoc) return;
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(function(){
+      pdfDoc.getPage(1).then(function(page){
+        var vp = page.getViewport({ scale: 1 });
+        fitWidth = containerWidth() / vp.width;
+        renderAll();
+      });
+    }, 220);
+  });
+})();
+</script>
+</body>
+</html>
